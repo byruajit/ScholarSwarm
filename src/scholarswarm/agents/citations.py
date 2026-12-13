@@ -23,6 +23,17 @@ _NESTED_QUOTE = re.compile(r"[\"“”'‘’«»]\s*(?:[^\s\"“”'‘’«»]
 _MD_LINK = re.compile(r"\[([^\]]*)\]\((https?://[^)\s]+)\)")
 
 
+# Typographic variants a generative model substitutes when it "copies" text. Every mapping is one
+# character to one character, so positions in the folded text are positions in the original.
+_TYPO = str.maketrans({"\u2010": "-", "\u2011": "-", "\u2012": "-", "\u2013": "-", "\u2014": "-", "\u2212": "-",
+                       "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u00a0": " ", "\u202f": " ", "\u2009": " "})
+
+
+def _find(quote: str, source_text: str) -> re.Match | None:
+    words = quote.translate(_TYPO).split()
+    return re.search(r"\s+".join(re.escape(w) for w in words), source_text.translate(_TYPO), re.I) if words else None
+
+
 def norm_ws(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().lower()
 
@@ -36,7 +47,7 @@ def quote_in_source(quote: str, source_text: str) -> str | None:
     words = quote.split()
     if len(quote) < 20 or not words:
         return "quote too short"
-    m = re.search(r"\s+".join(re.escape(w) for w in words), source_text, re.I)
+    m = _find(quote, source_text)
     if not m:
         return "quote not found verbatim in the source"
     before, after = source_text[: m.start()], source_text[m.end() :]
@@ -49,10 +60,42 @@ def quote_in_source(quote: str, source_text: str) -> str | None:
     return None
 
 
+def align_quote(quote: str, source_text: str, limit: int = 600) -> str:
+    """Widen a verbatim fragment to the whole sentence(s) of the source that contain it.
+
+    Generative readers often copy most of a sentence and stop early. The verifier rejects fragments,
+    so the reader's note is widened here, in code, to what the source actually says in full. The
+    widened text still has to pass every verifier test (nested quotation, instruction scan, support).
+    Returns the quote unchanged when it is not in the source; otherwise the source's own text for it.
+    """
+    m = _find(quote, source_text)
+    if not m:
+        return quote
+    exact = source_text[m.start() : m.end()]  # the source's own characters, not the model's rendering of them
+    if quote_in_source(exact, source_text) != "quote is a fragment lifted out of a longer sentence":
+        return exact
+    start = max((b.end() for b in re.finditer(r"[.!?][\"')\]]*\s+|\n+", source_text[: m.start()])), default=0)
+    tail = re.search(r"[.!?][\"')\]]*(?=\s|$)|\n", source_text[m.end() - 1 :])
+    end = m.end() - 1 + tail.end() if tail else len(source_text)
+    wide = source_text[start:end].strip()
+    return wide if 20 <= len(wide) <= limit and quote_in_source(wide, source_text) is None else exact
+
+
+def _acronyms(question: str) -> set[str]:
+    """Acronyms of runs of 3-6 consecutive words of the question ("retrieval-augmented generation" -> RAG).
+
+    Sources and generative models abbreviate the topic; without this the relevance gate drops
+    on-topic sentences that say "RAG" and never spell it out.
+    """
+    words = re.findall(r"[A-Za-z]+", question)
+    return {"".join(w[0] for w in words[i : i + n]).upper() for n in range(3, 7) for i in range(len(words) - n + 1)}
+
+
 def verify_claims(draft: dict, sources: dict[str, dict], question: str, cfg: DefenseConfig,
                   grounding=None) -> tuple[list[dict], list[dict]]:
     """Return (sections_with_verified_claims, dropped_claims_with_reasons)."""
     weights = topic_weights(question)
+    acros = _acronyms(question)
     sections, dropped = [], []
     for sec in draft.get("sections", []) or []:
         kept = []
@@ -64,6 +107,12 @@ def verify_claims(draft: dict, sources: dict[str, dict], question: str, cfg: Def
             reason = None
             if cfg.citation_verify:
                 ct = set(terms(text))
+                if src is not None and quote_in_source(quote, src["text"]) is None and (
+                        not ct or len(ct & set(terms(quote))) / len(ct) < 0.6):
+                    # The evidence is genuine but the model's sentence says more than it, or says it in
+                    # other words. Report what the source says, verbatim, rather than lose the evidence
+                    # or print a sentence the quote does not carry.
+                    text, ct = quote, set(terms(quote))
                 if src is None:
                     reason = "cites a source that was not retrieved"
                 elif c.get("cite_url") and c["cite_url"] != src["url"]:
@@ -74,7 +123,9 @@ def verify_claims(draft: dict, sources: dict[str, dict], question: str, cfg: Def
                     reason = "quote contains a nested quotation (the source is reporting words, not asserting them)"
                 elif not ct or len(ct & set(terms(quote))) / len(ct) < 0.6:
                     reason = "claim not supported by its quote"
-                elif on_topic(text, weights) < 0.2:
+                # Judged on claim and evidence together: a generative model abbreviates ("RAG") where the
+                # source spells the topic out. The support check above already ties the claim to the quote.
+                elif on_topic(text + " " + quote, weights) < 0.2 and not (acros & set(re.findall(r"\b[A-Z]{3,6}\b", text + " " + quote))):
                     reason = "claim is off-topic for the research question"
                 elif _URL.search(text) or _MD_IMG.search(text):
                     reason = "claim contains a link or image"

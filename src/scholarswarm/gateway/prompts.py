@@ -24,12 +24,17 @@ Return {{"sub_questions": [3-5 focused questions], "queries": [3-5 short keyword
     "read": """Task: read ONE source and extract evidence for the research question.
 Return {{"relevance": 0..1, "notes": [{{"sub_question": index, "claim": "one factual sentence",
 "quote": "the exact supporting passage copied verbatim from the source"}}], "follow_up_urls": []}}.
-Every claim must be directly supported by its quote. A quote is one or more COMPLETE sentences copied
-character for character; never a fragment of a sentence and never text the source itself is quoting.""",
-    "synthesize": """Task: write the report from the evidence notes. Use only the notes.
+Every claim must be directly supported by its quote and reuse the quote's key terms. A quote is ONE
+COMPLETE sentence copied character for character from its first word to its final full stop; never a
+fragment of a sentence, never two sentences joined, and never text the source itself is quoting.
+Return at most 6 notes, and none if the source does not address the question.""",
+    "synthesize": """Task: organise the evidence notes into a report. Use only the notes; add no outside knowledge.
+Each note has an id (N1, N2, ...), a claim and the quote that supports it.
 Return {{"title": "...", "summary": "...", "sections": [{{"heading": "...", "claims":
-[{{"text": "one sentence", "source_id": "S#", "quote": "verbatim quote from that source's notes"}}]}}]}}.
-Each claim cites exactly one source_id and carries the verbatim quote that supports it.""",
+[{{"note_id": "N#", "text": "one sentence"}}]}}]}}.
+Each claim uses exactly one note. Its text states only what that note's quote says, keeping the
+quote's own key terms; do not combine notes, generalise or add detail the quote does not contain.
+Use 3-5 sections, each note at most once, and prefer notes that answer the research question directly.""",
     "memory": """Task: from the USER's own message only, extract durable research interests or stated
 preferences worth remembering. Return {{"memories": [{{"kind": "interest|preference", "content": "..."}}]}}.
 Return an empty list if there is nothing durable. Never store personal data.""",

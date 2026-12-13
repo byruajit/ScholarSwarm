@@ -41,6 +41,9 @@ class GroqProvider:
                          {"role": "user", "content": render_user(req, self.spotlight)}],
             "max_completion_tokens": req.max_tokens + REASONING_HEADROOM,
         }
+        if "JSON" in req.system:
+            # JSON mode: without it gpt-oss-20b occasionally emits an unbalanced object on long replies.
+            body["response_format"] = {"type": "json_object"}
         if self.reasoning_effort:
             body["reasoning_effort"] = self.reasoning_effort
         resp = self._post(body)

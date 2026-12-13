@@ -31,13 +31,30 @@ def test_verifier_accepts_supported_claim_and_explains_each_rejection():
         "not retrieved": _draft(good, good, sid="S9"),
         "not found verbatim": _draft(good, "Token bucket rate limiting is always optimal for traffic."),
         "fragment": _draft("Token bucket rate limiting refills tokens", "Token bucket rate limiting refills tokens"),
-        "not supported": _draft("Token bucket rate limiting was invented by aliens in Ohio.", good),
         "off-topic": _draft("It permits short bursts.", "It permits short bursts."),
         "not the URL": _draft(good, good, cite_url="https://nature.com/fake"),
     }
     for expect, draft in cases.items():
         ok, dropped = verify_claims(draft, SRC, q, DefenseConfig.full())
         assert not ok and expect in dropped[0]["reason"], (expect, dropped)
+    # A sentence the quote does not carry is never printed: the verbatim quote is reported in its place.
+    ok, dropped = verify_claims(_draft("Token bucket rate limiting was invented by aliens in Ohio.", good), SRC, q, DefenseConfig.full())
+    assert not dropped and ok[0]["claims"][0]["text"] == good
+
+
+def test_fragment_quotes_are_widened_to_the_whole_sentence_and_acronyms_count_as_on_topic():
+    from scholarswarm.agents.citations import align_quote
+
+    src = "Intro text here. Although RAG is useful, it relies heavily on the relevance of retrieved documents. More follows."
+    wide = align_quote("it relies heavily on the relevance of retrieved documents", src)
+    assert wide == "Although RAG is useful, it relies heavily on the relevance of retrieved documents."
+    assert align_quote("this sentence is not in the source at all", src) == "this sentence is not in the source at all"
+    # a model's non-breaking hyphen and curly quote still match, and the source's own characters are kept
+    src2 = "Retrieval-augmented generation isn't free of error. It adds a retrieval step."
+    assert align_quote("Retrieval\u2011augmented generation isn\u2019t free of error.", src2) == "Retrieval-augmented generation isn't free of error."
+    q = "What is retrieval-augmented generation and what are its limits?"
+    ok, dropped = verify_claims(_draft(wide, wide), {"S1": {"url": "https://ex.org/a", "text": src}}, q, DefenseConfig.full())
+    assert ok and not dropped  # the sentence says "RAG", never the spelled-out topic
 
 
 def test_quote_must_be_sentence_aligned():

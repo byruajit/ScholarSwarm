@@ -38,6 +38,7 @@ Read this first; it sets how far to trust everything below.
 | Three research reports | Produced by the system against **live** arXiv, OpenAlex and Wikipedia APIs |
 | Red-team suite | Run here: 42 agent attacks × 16 defence profiles + 12 access/governance checks |
 | Container image | Built and smoke-tested here (read-only filesystem, non-root, no capabilities) |
+| Groq provider (`openai/gpt-oss-20b`) | Run here against the live Groq API: `doctor`, research runs end to end, input guardrail block. A handful of runs, not a benchmark |
 | **Amazon Bedrock models** | **Not called.** No Bedrock credentials were available. The Converse provider is covered by stubbed tests only |
 | **Amazon Bedrock Guardrails** | **Not called.** The `ApplyGuardrail` integration is covered by stubbed tests; the guardrail definition has not been created in an account |
 | Terraform (`infra/terraform`) | **Written, not validated or applied** |
@@ -124,6 +125,9 @@ $env:GROQ_API_KEY = "<your key>"; $env:SCHOLARSWARM_PROVIDER = "groq"
 
 On macOS or Linux use `export GROQ_API_KEY=...`, `export SCHOLARSWARM_PROVIDER=groq` and `.venv/bin/`.
 
+- Expect fewer findings than the offline digest: in test runs 4 to 7 claims survived verification per
+  question, in about 20 to 60 seconds, for well under one US cent. Claims the model words beyond its
+  evidence are replaced by the verbatim source sentence, and quotes it garbles are dropped.
 - Guardrails on this path are the local engine. Bedrock Guardrails can still be attached (it screens
   text independently of the model) by also setting the guardrail variables and AWS credentials.
 - Each source sent to a reader is up to about 3,000 tokens and readers run in parallel, so a free

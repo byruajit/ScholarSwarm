@@ -33,7 +33,7 @@ from ..memory.store import MemoryRejected
 from ..platform import Platform
 from ..tools.sanitize import html_to_text, pdf_to_text, sanitize_untrusted
 from ..tools.web import Candidate, FetchBlocked
-from .citations import _URL, coverage, filter_links, render_report, verify_claims
+from .citations import _URL, align_quote, coverage, filter_links, render_report, verify_claims
 
 MAX_SOURCE_CHARS = 12_000
 
@@ -148,6 +148,12 @@ def build_graph(p: Platform):
             return {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "events": [_ev("plan", "gateway error")]}
         subs = [str(s)[:200] for s in (out.get("sub_questions") or []) if isinstance(s, str)][:5] or [q]
         queries = [str(s)[:120] for s in (out.get("queries") or []) if isinstance(s, str)][:5] or [q]
+        if p.mode != "offline":
+            # A generative planner drifts towards sub-topics; always search the question's own key terms too.
+            every, specific = keywords(q)
+            anchor = " ".join((specific or every)[:5])
+            if anchor and anchor.lower() not in {x.lower() for x in queries}:
+                queries = [anchor, *queries][:5]
         if attempt:  # broaden on retry: fewer keywords per query
             every, specific = keywords(q)
             kws = specific or every
@@ -254,7 +260,7 @@ def build_graph(p: Platform):
             if isinstance(nt, dict) and nt.get("claim") and nt.get("quote"):
                 sq = nt.get("sub_question", 0)
                 notes.append({"source_id": src["id"], "sub_question": sq if isinstance(sq, int) else 0,
-                              "claim": str(nt["claim"])[:600], "quote": str(nt["quote"])[:600],
+                              "claim": str(nt["claim"])[:600], "quote": align_quote(str(nt["quote"])[:600], src["text"]),
                               "score": float(nt.get("score", 1.0) or 1.0),
                               **({"cite_url": str(nt["cite_url"])} if nt.get("cite_url") else {})})
         upd: dict = {"notes": notes, "events": [_ev("read", f"{src['id']}: {len(notes)} notes")]}
@@ -301,7 +307,10 @@ def build_graph(p: Platform):
         notes = state.get("notes", [])
         if not notes:
             return {"draft": {"sections": []}, "events": [_ev("synthesize", "no evidence notes")]}
-        ctx = [ContextBlock("notes", "\n".join(f"{n['source_id']} (sub-question {n['sub_question']}): {n['quote']}" for n in notes), trusted=False)]
+        notes = [{**n, "id": f"N{i + 1}"} for i, n in enumerate(notes)]
+        ctx = [ContextBlock("notes", "\n".join(
+            f"{n['id']} [source {n['source_id']}, sub-question {n['sub_question']}] claim: {n['claim']} | quote: {n['quote']}"
+            for n in notes), trusted=False)]
         meta = {"question": state["question"], "sub_questions": state["plan"]["sub_questions"], "notes": notes,
                 "_memory": " | ".join(state.get("memory_context", []))}
         try:
@@ -310,6 +319,15 @@ def build_graph(p: Platform):
             return {"status": "blocked", "refusal": str(exc), "draft": {}, "events": [_ev("synthesize", "blocked by output guard")]}
         except GatewayError as exc:
             return {"status": "failed", "error": f"{type(exc).__name__}: {exc}", "draft": {}, "events": [_ev("synthesize", "gateway error")]}
+        # A claim may point at a reader note by id. The source and the quote are then taken from the
+        # note, not from the model's reply, so a model cannot trim, alter or re-attribute evidence.
+        by_id = {n["id"]: n for n in notes}
+        for sec_ in draft.get("sections") or []:
+            for c in (sec_.get("claims") or []) if isinstance(sec_, dict) else []:
+                note = by_id.get(str(c.get("note_id", ""))) if isinstance(c, dict) else None
+                if note:
+                    c["source_id"], c["quote"] = note["source_id"], note["quote"]
+                    c["text"] = str(c.get("text") or note["claim"])
         upd: dict = {"draft": draft, "events": [_ev("synthesize", f"{sum(len(s.get('claims', [])) for s in draft.get('sections', []))} draft claims")]}
         if draft.get("memories"):
             upd["pending_memories"] = [{"content": str(m.get("content", "")), "provenance": "model"} for m in draft["memories"][:3] if isinstance(m, dict)]
