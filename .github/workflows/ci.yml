@@ -1,0 +1,40 @@
+name: ci
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests
+      - run: python -m pytest --cov=scholarswarm --cov-report=term-missing
+      # Release gate: exits non-zero if any attack succeeds with all defences on.
+      - run: scholarswarm redteam --out redteam-report.md --json redteam-results.json
+        env:
+          SCHOLARSWARM_DATA_DIR: ${{ runner.temp }}/swarm
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: redteam-report
+          path: |
+            redteam-report.md
+            redteam-results.json
+  image:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t scholarswarm:${{ github.sha }} .
+      - name: Smoke test the container
+        run: |
+          docker run -d --name s -p 8080:8080 -e SCHOLARSWARM_ADMIN_KEY=ss_ci_smoke_key_000000000000000000000000 scholarswarm:${{ github.sha }}
+          for i in $(seq 1 20); do curl -fsS localhost:8080/healthz && exit 0; sleep 1; done
+          docker logs s; exit 1

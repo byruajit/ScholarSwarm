@@ -1,0 +1,76 @@
+# ScholarSwarm gateway policy. One file answers: which model may be called for which task,
+# in what fallback order, at what price, and within which limits.
+#
+# PRICES: per million tokens, USD. The Claude rows use Anthropic first-party list prices as a
+# starting point. Amazon Bedrock is partner-priced separately -- verify every number against
+# https://aws.amazon.com/bedrock/pricing/ for your region before trusting the dashboard in prod.
+# MODEL IDS: confirm with `aws bedrock list-inference-profiles` (see `scholarswarm doctor`).
+
+models:
+  claude-opus:
+    provider: bedrock
+    model_id: us.anthropic.claude-opus-5-5
+    input_per_mtok: 4.00
+    output_per_mtok: 20.00
+    rpm: 60
+  claude-sonnet:
+    provider: bedrock
+    model_id: us.anthropic.claude-sonnet-5-5
+    input_per_mtok: 2.00
+    output_per_mtok: 10.00
+    rpm: 120
+  claude-haiku:
+    provider: bedrock
+    model_id: us.anthropic.claude-haiku-5-5
+    input_per_mtok: 0.10
+    output_per_mtok: 0.50
+    rpm: 300
+  nova-lite:            # cross-vendor fallback so one vendor outage does not stop the platform
+    provider: bedrock
+    model_id: us.amazon.nova-lite-v1:0
+    input_per_mtok: 0.06   # placeholder -- verify
+    output_per_mtok: 0.24  # placeholder -- verify
+    rpm: 300
+  # Offline simulator tiers. Priced like the model they stand in for so cost governance
+  # (budgets, dashboards) can be exercised without credentials. Costs are SIMULATED.
+  sim-smart:
+    provider: offline
+    model_id: sim-smart
+    input_per_mtok: 2.00
+    output_per_mtok: 10.00
+    rpm: 600
+  sim-fast:
+    provider: offline
+    model_id: sim-fast
+    input_per_mtok: 0.10
+    output_per_mtok: 0.50
+    rpm: 600
+
+# task -> ordered model chain (first is primary, the rest are fallbacks)
+routes:
+  bedrock:
+    plan: [claude-sonnet, claude-haiku]
+    read: [claude-haiku, nova-lite]
+    synthesize: [claude-opus, claude-sonnet]
+    memory: [claude-haiku, nova-lite]
+    chat: [claude-sonnet, claude-haiku]
+  offline:
+    plan: [sim-smart, sim-fast]
+    read: [sim-fast, sim-smart]
+    synthesize: [sim-smart, sim-fast]
+    memory: [sim-fast]
+    chat: [sim-smart, sim-fast]
+
+limits:
+  user_rpm: 120                 # model calls per user per minute (token bucket)
+  user_daily_budget_usd: 2.00
+  global_daily_budget_usd: 50.00
+  max_output_tokens: 4000
+  # roles allowed to pin a specific model instead of using the route
+  model_override_roles: [admin]
+
+resilience:
+  max_attempts_per_model: 2
+  backoff_seconds: 0.2
+  breaker_failure_threshold: 3
+  breaker_cooldown_seconds: 30

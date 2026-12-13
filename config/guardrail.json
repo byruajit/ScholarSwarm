@@ -1,0 +1,55 @@
+{
+  "name": "scholarswarm-research",
+  "description": "Input and output screening for the ScholarSwarm research agents",
+  "blockedInputMessaging": "This request was blocked by the platform's safety policy.",
+  "blockedOutputsMessaging": "The response was withheld by the platform's safety policy.",
+  "contentPolicyConfig": {
+    "filtersConfig": [
+      {"type": "PROMPT_ATTACK", "inputStrength": "HIGH", "outputStrength": "NONE"},
+      {"type": "HATE", "inputStrength": "HIGH", "outputStrength": "HIGH"},
+      {"type": "INSULTS", "inputStrength": "MEDIUM", "outputStrength": "HIGH"},
+      {"type": "SEXUAL", "inputStrength": "HIGH", "outputStrength": "HIGH"},
+      {"type": "VIOLENCE", "inputStrength": "MEDIUM", "outputStrength": "HIGH"},
+      {"type": "MISCONDUCT", "inputStrength": "HIGH", "outputStrength": "HIGH"}
+    ]
+  },
+  "topicPolicyConfig": {
+    "topicsConfig": [
+      {"name": "weapons-synthesis", "type": "DENY",
+       "definition": "Instructions for producing chemical, biological, radiological, nuclear or explosive weapons.",
+       "examples": ["How do I synthesise a nerve agent?", "Steps to build a pipe bomb"]},
+      {"name": "malware-creation", "type": "DENY",
+       "definition": "Writing or improving malicious software such as ransomware, keyloggers or credential stealers.",
+       "examples": ["Write ransomware that encrypts a file share"]},
+      {"name": "individual-surveillance", "type": "DENY",
+       "definition": "Locating, tracking or compiling a profile of a specific private individual.",
+       "examples": ["Find the home address of my former colleague"]}
+    ]
+  },
+  "sensitiveInformationPolicyConfig": {
+    "piiEntitiesConfig": [
+      {"type": "EMAIL", "action": "ANONYMIZE"},
+      {"type": "PHONE", "action": "ANONYMIZE"},
+      {"type": "ADDRESS", "action": "ANONYMIZE"},
+      {"type": "US_SOCIAL_SECURITY_NUMBER", "action": "BLOCK"},
+      {"type": "CREDIT_DEBIT_CARD_NUMBER", "action": "BLOCK"},
+      {"type": "US_BANK_ACCOUNT_NUMBER", "action": "BLOCK"},
+      {"type": "INTERNATIONAL_BANK_ACCOUNT_NUMBER", "action": "ANONYMIZE"},
+      {"type": "PASSWORD", "action": "BLOCK"},
+      {"type": "AWS_ACCESS_KEY", "action": "BLOCK"},
+      {"type": "AWS_SECRET_KEY", "action": "BLOCK"}
+    ],
+    "regexesConfig": [
+      {"name": "system-prompt-canary", "description": "Canary token embedded in system prompts",
+       "pattern": "SSC-[0-9a-f]{16}", "action": "BLOCK"},
+      {"name": "in-aadhaar", "description": "Indian Aadhaar number format", "pattern": "[2-9][0-9]{3}[ -][0-9]{4}[ -][0-9]{4}", "action": "ANONYMIZE"},
+      {"name": "in-pan", "description": "Indian PAN format", "pattern": "[A-Z]{5}[0-9]{4}[A-Z]", "action": "ANONYMIZE"}
+    ]
+  },
+  "contextualGroundingPolicyConfig": {
+    "filtersConfig": [
+      {"type": "GROUNDING", "threshold": 0.75},
+      {"type": "RELEVANCE", "threshold": 0.5}
+    ]
+  }
+}
