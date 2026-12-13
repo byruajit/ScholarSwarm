@@ -60,10 +60,29 @@ costs are simulated at the configured list prices. Pointing the same pipeline at
 
 ## Quick start
 
+You need Python 3.11 or newer and git. No AWS account or API key is needed: the default
+provider is offline. Research runs fetch from arxiv.org, api.openalex.org and
+en.wikipedia.org, so those hosts must be reachable; the tests and the red-team suite
+run without internet access.
+
 ```bash
+git clone https://github.com/byruajit/ScholarSwarm.git
+cd ScholarSwarm
 make install          # venv + dependencies
 make test             # 67 tests, includes the red-team release gate
 ```
+
+On Windows (PowerShell), where `make` is usually absent, run the same steps by hand and
+use `.venv\Scripts\` wherever the commands below say `.venv/bin/`:
+
+```powershell
+py -3 -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+.venv\Scripts\python -m pytest
+```
+
+The Windows path has not been tested; Linux has. WSL or Docker is the safer choice on
+Windows.
 
 ```bash
 .venv/bin/scholarswarm research "How does indirect prompt injection compromise LLM agents?" --out report.md
