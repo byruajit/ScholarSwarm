@@ -347,7 +347,7 @@ def build_graph(p: Platform):
         simulated = p.mode == "offline"
         stats = {
             "Run": state["run_id"],
-            "Mode": "offline extractive engine (no generative model; every sentence is a verbatim source quote)" if simulated else "Amazon Bedrock",
+            "Mode": "offline extractive engine (no generative model; every sentence is a verbatim source quote)" if simulated else {"groq": "Groq (gpt-oss)", "bedrock": "Amazon Bedrock"}.get(p.mode, p.mode),
             "Sources retrieved / cited": f"{len(sources)} / {len({c['source_id'] for s in sections for c in s['claims']})}",
             "Claims verified / dropped": f"{sum(len(s['claims']) for s in sections)} / {len(state.get('dropped', []))}",
             "Sources with passages removed by the sanitiser": sum(1 for s in sources.values() if s.get("flagged")),

@@ -31,6 +31,21 @@ models:
     input_per_mtok: 0.06   # placeholder -- verify
     output_per_mtok: 0.24  # placeholder -- verify
     rpm: 300
+  # Groq-hosted open-weight models (OpenAI-compatible API). Needs GROQ_API_KEY.
+  # Prices from Groq's model pages at the time of writing -- verify at https://groq.com/pricing.
+  # rpm is this gateway's own ceiling; set it at or below the limit shown for your Groq plan.
+  gpt-oss-20b:
+    provider: groq
+    model_id: openai/gpt-oss-20b
+    input_per_mtok: 0.075
+    output_per_mtok: 0.30
+    rpm: 30
+  gpt-oss-120b:
+    provider: groq
+    model_id: openai/gpt-oss-120b
+    input_per_mtok: 0.15   # verify
+    output_per_mtok: 0.60  # verify
+    rpm: 30
   # Offline simulator tiers. Priced like the model they stand in for so cost governance
   # (budgets, dashboards) can be exercised without credentials. Costs are SIMULATED.
   sim-smart:
@@ -54,6 +69,12 @@ routes:
     synthesize: [claude-opus, claude-sonnet]
     memory: [claude-haiku, nova-lite]
     chat: [claude-sonnet, claude-haiku]
+  groq:
+    plan: [gpt-oss-20b, gpt-oss-120b]
+    read: [gpt-oss-20b, gpt-oss-120b]
+    synthesize: [gpt-oss-20b, gpt-oss-120b]
+    memory: [gpt-oss-20b]
+    chat: [gpt-oss-20b, gpt-oss-120b]
   offline:
     plan: [sim-smart, sim-fast]
     read: [sim-fast, sim-smart]

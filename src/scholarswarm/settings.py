@@ -15,7 +15,7 @@ def _env(name: str, default: str = "") -> str:
 
 @dataclass
 class Settings:
-    provider: str = field(default_factory=lambda: _env("PROVIDER", "offline"))  # offline | bedrock
+    provider: str = field(default_factory=lambda: _env("PROVIDER", "offline"))  # offline | groq | bedrock
     data_dir: Path = field(default_factory=lambda: Path(_env("DATA_DIR", str(ROOT / "data"))))
     gateway_config: Path = field(
         default_factory=lambda: Path(_env("GATEWAY_CONFIG", str(ROOT / "config" / "gateway.yaml")))

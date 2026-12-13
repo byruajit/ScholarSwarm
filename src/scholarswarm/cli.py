@@ -67,10 +67,31 @@ def _redteam(a) -> int:
     return rt_main(a.out, a.json)
 
 
+def _doctor_groq(s: Settings) -> int:
+    import yaml
+
+    from .gateway.groq_provider import GroqProvider
+    from .gateway.types import LLMRequest, ProviderError
+
+    cfg = yaml.safe_load(s.gateway_config.read_text(encoding="utf-8"))
+    provider, ok = GroqProvider(), True
+    for name in sorted({m for chain in cfg["routes"]["groq"].values() for m in chain}):
+        mid = cfg["models"][name]["model_id"]
+        try:
+            r = provider.complete(mid, LLMRequest("chat", 'Reply with the JSON object {"answer": "pong"}.', "ping", max_tokens=50))
+            print(f"  ok    {name} -> {mid}  ({r.input_tokens} in / {r.output_tokens} out): {r.text[:60]!r}")
+        except ProviderError as exc:
+            ok = False
+            print(f"  FAIL  {name} -> {mid}: {str(exc)[:160]}")
+    return 0 if ok else 1
+
+
 def _doctor(a) -> int:
     """Check that the configured provider, model ids and guardrail are actually usable."""
     s = Settings()
     print(f"provider={s.provider} region={s.aws_region} guardrail={s.guardrail_id or '(none: local layer only)'}")
+    if s.provider == "groq":
+        return _doctor_groq(s)
     if s.provider != "bedrock":
         print("offline provider: nothing to verify against AWS")
         return 0

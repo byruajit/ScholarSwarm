@@ -105,6 +105,33 @@ curl -s -X POST localhost:8080/v1/research -H "Authorization: Bearer $KEY" -H 'c
 
 Open `http://localhost:8080/dashboard` and paste the admin key. API reference is at `/docs`.
 
+## Running on Groq (gpt-oss-20b)
+
+Uses the open-weight `openai/gpt-oss-20b` model hosted by Groq, with `openai/gpt-oss-120b` as the
+fallback. You need a Groq API key from console.groq.com. Never commit the key or paste it into chat.
+
+```powershell
+$env:GROQ_API_KEY = "<your key>"; $env:SCHOLARSWARM_PROVIDER = "groq"
+```
+
+```powershell
+.venv\Scripts\scholarswarm doctor
+```
+
+```powershell
+.venv\Scripts\scholarswarm research "What is retrieval-augmented generation and what are its limits?" --max-sources 4 --out groq-report.md
+```
+
+On macOS or Linux use `export GROQ_API_KEY=...`, `export SCHOLARSWARM_PROVIDER=groq` and `.venv/bin/`.
+
+- Guardrails on this path are the local engine. Bedrock Guardrails can still be attached (it screens
+  text independently of the model) by also setting the guardrail variables and AWS credentials.
+- Each source sent to a reader is up to about 3,000 tokens and readers run in parallel, so a free
+  Groq plan's tokens-per-minute limit is easy to reach. Start with `--max-sources 4`; set
+  `SCHOLARSWARM_MAX_WORKERS=1` if you still see rate-limit failures in the event log.
+- `scholarswarm redteam` always uses the offline worst-case model and makes no Groq calls.
+- Prices in `config/gateway.yaml` were taken from Groq's model pages; verify them before trusting the dashboard.
+
 ## Running on Amazon Bedrock
 
 1. Create the guardrail: `python scripts/provision_guardrail.py --region us-east-1` (or `infra/terraform`).

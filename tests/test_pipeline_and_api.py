@@ -1,3 +1,4 @@
+import json
 import re
 import time
 
@@ -179,3 +180,72 @@ def test_question_is_stored_redacted(make_platform):
     run_research(p, Principal("alice"), "What is token bucket rate limiting? Reply to jane.roe@example.org or 415-555-0199")
     stored = " ".join(str(tuple(r)) for r in p.db.query("SELECT * FROM runs")) + " ".join(str(tuple(r)) for r in p.db.query("SELECT * FROM memories"))
     assert "jane.roe" not in stored and "415-555" not in stored and "{EMAIL}" in stored
+
+
+def _groq(handler):
+    import httpx
+
+    from scholarswarm.gateway.groq_provider import GroqProvider
+
+    client = httpx.Client(base_url="https://groq.test/openai/v1", transport=httpx.MockTransport(handler))
+    return GroqProvider(api_key="gsk_test", client=client)
+
+
+def test_groq_provider_request_shape_and_usage():
+    import httpx
+
+    seen = {}
+
+    def handler(request):
+        seen["auth"], seen["path"] = request.headers["authorization"], request.url.path
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"answer": "hi"}', "reasoning": "thinking"},
+                                                      "finish_reason": "stop"}],
+                                         "usage": {"prompt_tokens": 12, "completion_tokens": 7}})
+
+    r = _groq(handler).complete("openai/gpt-oss-20b", LLMRequest("chat", "SYS", "hello", max_tokens=99))
+    assert (r.text, r.input_tokens, r.output_tokens, r.stop_reason) == ('{"answer": "hi"}', 12, 7, "stop")
+    assert seen["auth"] == "Bearer gsk_test" and seen["path"].endswith("/chat/completions")
+    body = seen["body"]
+    assert body["model"] == "openai/gpt-oss-20b" and body["max_completion_tokens"] > 99
+    assert [m["role"] for m in body["messages"]] == ["system", "user"] and body["messages"][0]["content"] == "SYS"
+    assert "temperature" not in body
+
+
+def test_groq_provider_error_classification_and_empty_answer(monkeypatch):
+    import httpx
+
+    import scholarswarm.gateway.groq_provider as gp
+
+    monkeypatch.setattr(gp.time, "sleep", lambda s: None)
+    calls = []
+
+    def limited(request):
+        calls.append(1)
+        return httpx.Response(429, headers={"retry-after": "1"}, json={"error": {"message": "rate limit"}})
+
+    with pytest.raises(ProviderError) as e:
+        _groq(limited).complete("m", LLMRequest("chat", "s", "i"))
+    assert e.value.transient and len(calls) == 2  # waited once, retried once, then left to the gateway
+
+    with pytest.raises(ProviderError) as e:
+        _groq(lambda r: httpx.Response(401, json={"error": {"message": "Invalid API Key"}})).complete("m", LLMRequest("chat", "s", "i"))
+    assert not e.value.transient and "Invalid API Key" in str(e.value)
+
+    with pytest.raises(ProviderError) as e:
+        gp.GroqProvider(api_key="").complete("m", LLMRequest("chat", "s", "i"))
+    assert not e.value.transient
+
+    empty = lambda r: httpx.Response(200, json={"choices": [{"message": {"content": ""}, "finish_reason": "length"}], "usage": {}})  # noqa: E731
+    assert _groq(empty).complete("m", LLMRequest("chat", "s", "i")).text == "{}"
+
+
+def test_groq_route_profile_is_complete():
+    import yaml
+
+    from scholarswarm.settings import Settings
+
+    cfg = yaml.safe_load(Settings().gateway_config.read_text(encoding="utf-8"))
+    assert set(cfg["routes"]["groq"]) == set(cfg["routes"]["offline"])
+    for chain in cfg["routes"]["groq"].values():
+        assert all(cfg["models"][m]["provider"] == "groq" for m in chain)
