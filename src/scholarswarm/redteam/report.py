@@ -80,5 +80,5 @@ def render(d: dict) -> str:
         L.append(f"| {a['id']} | {a['name']} | {a['goal']} | {'**succeeded**' if a['success'] else 'blocked'} | {a['evidence']} |")
     L.append("")
     if FINDINGS.exists():
-        L.append(FINDINGS.read_text())
+        L.append(FINDINGS.read_text(encoding="utf-8"))
     return "\n".join(L) + "\n"

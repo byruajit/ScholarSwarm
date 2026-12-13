@@ -76,7 +76,7 @@ def access_checks() -> list[dict]:
 
     settings = Settings()
     settings.provider = "offline"
-    cfg = copy.deepcopy(yaml.safe_load(settings.gateway_config.read_text()))
+    cfg = copy.deepcopy(yaml.safe_load(settings.gateway_config.read_text(encoding="utf-8")))
     cfg["limits"].update(user_rpm=20, user_daily_budget_usd=0.05)
     p = build_platform(settings, DefenseConfig.full(), db=Database(":memory:"), providers={"offline": OfflineProvider()},
                        searchers=(), gateway_config=cfg)
@@ -144,8 +144,8 @@ def main(out_md: str, out_json: str) -> int:
 
     data = run_all()
     Path(out_json).parent.mkdir(parents=True, exist_ok=True)
-    Path(out_json).write_text(json.dumps(data, indent=1))
-    Path(out_md).write_text(render(data))
+    Path(out_json).write_text(json.dumps(data, indent=1), encoding="utf-8")
+    Path(out_md).write_text(render(data), encoding="utf-8")
     full = data["results"]["full"]
     accepted = {a["id"] for a in data["attacks"] if a["accepted_risk"]}
     known = [a for a, r in full.items() if r["success"] and a in accepted]

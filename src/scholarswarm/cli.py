@@ -24,7 +24,7 @@ def _research(a) -> int:
         return 1
     if a.out:
         Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(a.out).write_text(r["report_md"])
+        Path(a.out).write_text(r["report_md"], encoding="utf-8")
         print(f"wrote {a.out}  ({r['stats']['citation_coverage']['claims']} claims, cost ${r['cost']['cost_usd']:.4f})", file=sys.stderr)
     else:
         print(r["report_md"])
@@ -49,10 +49,10 @@ def _key(a) -> int:
 def export_dashboard(p, out: Path, days: int = 14) -> None:
     from .usage import dashboard_data
 
-    tpl = (Path(__file__).parent / "dashboard" / "dashboard.html").read_text()
+    tpl = (Path(__file__).parent / "dashboard" / "dashboard.html").read_text(encoding="utf-8")
     data = json.dumps(dashboard_data(p, days)).replace("</", "<\\/")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(tpl.replace("/*__DATA__*/null", data))
+    out.write_text(tpl.replace("/*__DATA__*/null", data), encoding="utf-8")
 
 
 def _dashboard(a) -> int:
@@ -77,7 +77,7 @@ def _doctor(a) -> int:
     import boto3
     import yaml
 
-    cfg = yaml.safe_load(s.gateway_config.read_text())
+    cfg = yaml.safe_load(s.gateway_config.read_text(encoding="utf-8"))
     rt, ok = boto3.client("bedrock-runtime", region_name=s.aws_region), True
     for name in sorted({m for chain in cfg["routes"]["bedrock"].values() for m in chain}):
         mid = cfg["models"][name]["model_id"]
@@ -98,7 +98,15 @@ def _doctor(a) -> int:
     return 0 if ok else 1
 
 
+def _utf8_console() -> None:
+    """Windows consoles default to a legacy code page; source titles are not ASCII."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    _utf8_console()
     ap = argparse.ArgumentParser(prog="scholarswarm")
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("research", help="run one research job and print the cited report")

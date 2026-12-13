@@ -12,7 +12,7 @@ from scholarswarm.settings import Settings
 
 @pytest.fixture
 def gw_config():
-    return copy.deepcopy(yaml.safe_load(Settings().gateway_config.read_text()))
+    return copy.deepcopy(yaml.safe_load(Settings().gateway_config.read_text(encoding="utf-8")))
 
 
 @pytest.fixture

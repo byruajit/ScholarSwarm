@@ -222,7 +222,7 @@ def create_app(platform: Platform | None = None) -> FastAPI:
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard():
         # The page is a static shell with no data in it; it asks for an admin key and calls the API.
-        html = DASHBOARD_HTML.read_text().replace("/*__DATA__*/null", "null")
+        html = DASHBOARD_HTML.read_text(encoding="utf-8").replace("/*__DATA__*/null", "null")
         return HTMLResponse(html, headers={"Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'"})
 
     return app

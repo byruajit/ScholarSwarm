@@ -20,7 +20,7 @@ def main() -> None:
     ap.add_argument("--region", default="us-east-1")
     ap.add_argument("--config", default=str(Path(__file__).resolve().parents[1] / "config" / "guardrail.json"))
     a = ap.parse_args()
-    spec = json.loads(Path(a.config).read_text())
+    spec = json.loads(Path(a.config).read_text(encoding="utf-8"))
     client = boto3.client("bedrock", region_name=a.region)
     existing = None
     for page in client.get_paginator("list_guardrails").paginate():

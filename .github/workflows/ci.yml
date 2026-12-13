@@ -27,6 +27,36 @@ jobs:
           path: |
             redteam-report.md
             redteam-results.json
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # Same steps the README gives Windows users.
+      - run: py -3 -m venv .venv
+      - run: .venv\Scripts\pip install -e ".[dev]"
+      - run: .venv\Scripts\python -m pytest
+      - run: .venv\Scripts\scholarswarm redteam --out redteam-report.md --json redteam-results.json
+        env:
+          SCHOLARSWARM_DATA_DIR: ${{ runner.temp }}\swarm
+      - run: .venv\Scripts\scholarswarm dashboard --out dashboard.html
+      # Live sources can rate-limit shared runners, so this step does not gate the build.
+      - name: Live research run
+        continue-on-error: true
+        run: .venv\Scripts\scholarswarm research "What is retrieval-augmented generation and what are its limits?" --out report.md
+      - name: Start the API and check health
+        shell: pwsh
+        env:
+          SCHOLARSWARM_ADMIN_KEY: ss_ci_smoke_key_000000000000000000000000
+        run: |
+          $p = Start-Process .venv\Scripts\scholarswarm.exe -ArgumentList serve -PassThru -NoNewWindow
+          $ok = $false
+          foreach ($i in 1..30) { try { Invoke-RestMethod http://localhost:8080/healthz; $ok = $true; break } catch { Start-Sleep 1 } }
+          Stop-Process -Id $p.Id -Force
+          if (-not $ok) { exit 1 }
   image:
     runs-on: ubuntu-latest
     needs: test

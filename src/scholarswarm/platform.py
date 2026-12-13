@@ -60,7 +60,7 @@ def build_platform(settings: Settings | None = None, defenses: DefenseConfig | N
             from .gateway.bedrock_provider import BedrockProvider
 
             providers["bedrock"] = BedrockProvider(settings.aws_region, spotlight=defenses.spotlight)
-    config = gateway_config or yaml.safe_load(settings.gateway_config.read_text())
+    config = gateway_config or yaml.safe_load(settings.gateway_config.read_text(encoding="utf-8"))
     gateway = Gateway(config, providers, db, guard, defenses, route_profile=settings.provider)
 
     checkpointer = None

@@ -77,7 +77,7 @@ class Gateway:
 
     @classmethod
     def from_file(cls, path: Path, **kw) -> Gateway:
-        return cls(yaml.safe_load(Path(path).read_text()), **kw)
+        return cls(yaml.safe_load(Path(path).read_text(encoding="utf-8")), **kw)
 
     # ------------------------------------------------------------------------------------------
     def _chain(self, req: LLMRequest) -> list[ModelSpec]:
